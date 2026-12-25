@@ -139,9 +139,9 @@ export default function HomePage() {
             {items.map((item) => (
               <Link key={item._id} to={`/items/${item._id}`} className="group flex flex-col overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/60 hover:border-zinc-600 transition">
                 <div className="relative h-44 w-full overflow-hidden bg-zinc-900">
-                  {/* Bug F01: Missing fallback image when item.imageUrl is empty. */}
                   <img
-                    src={resolveMediaUrl(item.imageUrl)}
+                    src={resolveMediaUrl(item.imageUrl) || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='360'%3E%3Crect width='100%25' height='100%25' fill='%2318181b'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2371717a' font-family='sans-serif' font-size='18'%3ENo Image%3C/text%3E%3C/svg%3E"}
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='360'%3E%3Crect width='100%25' height='100%25' fill='%2318181b'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2371717a' font-family='sans-serif' font-size='18'%3ENo Image%3C/text%3E%3C/svg%3E"; }}
                     alt={item.title}
                     className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
                   />
