@@ -2,6 +2,7 @@ package models
 
 import (
 	"time"
+
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -10,7 +11,7 @@ type User struct {
 	UserCode  string             `bson:"userCode" json:"userCode"`
 	Name      string             `bson:"name" json:"name"`
 	Email     string             `bson:"email" json:"email"`
-	Password  string             `bson:"password" json:"-"`
+	Password  string             `bson:"password,omitempty" json:"-"`
 	Role      string             `bson:"role" json:"role"`
 	AvatarURL string             `bson:"avatarUrl,omitempty" json:"avatarUrl,omitempty"`
 	CreatedAt time.Time          `bson:"createdAt" json:"createdAt"`
@@ -37,18 +38,18 @@ type QuizQuestion struct {
 }
 
 type PrimaryItem struct {
-	ID          primitive.ObjectID `bson:"_id,omitempty" json:"_id,omitempty"`
-	Slug        string             `bson:"slug" json:"slug"`
-	Title       string             `bson:"title" json:"title"`
-	Subtitle    string             `bson:"subtitle" json:"subtitle"`
-	Description string             `bson:"description" json:"description"`
-	Category    string             `bson:"category" json:"category"`
-	Price       float64            `bson:"price" json:"price"`
-	Capacity    int                `bson:"capacity" json:"capacity"`
-	Rating      float64            `bson:"rating" json:"rating"`
-	RatingCount int                `bson:"ratingCount" json:"ratingCount"`
-	ImageURL    string             `bson:"imageUrl,omitempty" json:"imageUrl,omitempty"`
-	Status      string             `bson:"status" json:"status"`
+	ID              primitive.ObjectID `bson:"_id,omitempty" json:"_id,omitempty"`
+	Slug            string             `bson:"slug" json:"slug"`
+	Title           string             `bson:"title" json:"title"`
+	Subtitle        string             `bson:"subtitle" json:"subtitle"`
+	Description     string             `bson:"description" json:"description"`
+	Category        string             `bson:"category" json:"category"`
+	Price           float64            `bson:"price" json:"price"`
+	Capacity        int                `bson:"capacity" json:"capacity"`
+	Rating          float64            `bson:"rating" json:"rating"`
+	RatingCount     int                `bson:"ratingCount" json:"ratingCount"`
+	ImageURL        string             `bson:"imageUrl,omitempty" json:"imageUrl,omitempty"`
+	Status          string             `bson:"status" json:"status"`
 	Location        string             `bson:"location,omitempty" json:"location,omitempty"`
 	Gallery         []string           `bson:"gallery,omitempty" json:"gallery,omitempty"`
 	Amenities       []string           `bson:"amenities,omitempty" json:"amenities,omitempty"`
@@ -60,13 +61,13 @@ type PrimaryItem struct {
 	SalaryRange     string             `bson:"salaryRange,omitempty" json:"salaryRange,omitempty"`
 	InstructorName  string             `bson:"instructorName,omitempty" json:"instructorName,omitempty"`
 	Variants        []Variant          `bson:"variants,omitempty" json:"variants,omitempty"`
-	Lessons     []Lesson           `bson:"lessons,omitempty" json:"lessons,omitempty"`
-	Quiz        []QuizQuestion     `bson:"quiz,omitempty" json:"quiz,omitempty"`
-	ExpiresAt   *time.Time         `bson:"expiresAt,omitempty" json:"expiresAt,omitempty"`
-	OwnerID     primitive.ObjectID `bson:"ownerId,omitempty" json:"ownerId,omitempty"`
-	IsDeleted   bool               `bson:"isDeleted" json:"isDeleted"`
-	CreatedAt   time.Time          `bson:"createdAt" json:"createdAt"`
-	UpdatedAt   time.Time          `bson:"updatedAt" json:"updatedAt"`
+	Lessons         []Lesson           `bson:"lessons,omitempty" json:"lessons,omitempty"`
+	Quiz            []QuizQuestion     `bson:"quiz,omitempty" json:"quiz,omitempty"`
+	ExpiresAt       *time.Time         `bson:"expiresAt,omitempty" json:"expiresAt,omitempty"`
+	OwnerID         primitive.ObjectID `bson:"ownerId,omitempty" json:"ownerId,omitempty"`
+	IsDeleted       bool               `bson:"isDeleted" json:"isDeleted"`
+	CreatedAt       time.Time          `bson:"createdAt" json:"createdAt"`
+	UpdatedAt       time.Time          `bson:"updatedAt" json:"updatedAt"`
 }
 
 type SecondaryRecord struct {

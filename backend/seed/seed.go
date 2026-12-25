@@ -58,28 +58,41 @@ func EnsureSeeded(ctx context.Context, db *mongo.Database) error {
 func SeedAll(ctx context.Context, db *mongo.Database, reset bool) error {
 	if reset {
 		for _, col := range []string{"users", "items", "records", "audit_logs"} {
-			_ = db.Collection(col).Drop(ctx)
+			if err := db.Collection(col).Drop(ctx); err != nil {
+				return err
+			}
 		}
 	}
 
 	now := time.Now().UTC()
-	userHash, _ := bcrypt.GenerateFromPassword([]byte("DemoUser@123"), 10)
-	adminHash, _ := bcrypt.GenerateFromPassword([]byte("DemoAdmin@123"), 10)
-	superHash, _ := bcrypt.GenerateFromPassword([]byte("SuperAdmin@123"), 10)
+	userHash, err := bcrypt.GenerateFromPassword([]byte("DemoUser@123"), 10)
+	if err != nil {
+		return err
+	}
+	adminHash, err := bcrypt.GenerateFromPassword([]byte("DemoAdmin@123"), 10)
+	if err != nil {
+		return err
+	}
+	superHash, err := bcrypt.GenerateFromPassword([]byte("SuperAdmin@123"), 10)
+	if err != nil {
+		return err
+	}
 
 	users := []models.User{
-		{UserCode: "CUST001", Name: "Demo Customer", Email: "user@demo.local", Password: string(userHash), Role: "customer", CreatedAt: now},
-		{UserCode: "CUST002", Name: "Alice Sharma", Email: "alice@demo.local", Password: string(userHash), Role: "customer", CreatedAt: now},
-		{UserCode: "ADM001", Name: "Operations Admin", Email: "admin@demo.local", Password: string(adminHash), Role: "admin", CreatedAt: now},
-		{UserCode: "SUP001", Name: "Super Admin", Email: "superadmin@demo.local", Password: string(superHash), Role: "super_admin", CreatedAt: now},
+		{ID: primitive.NewObjectID(), UserCode: "CUST001", Name: "Demo Customer", Email: "user@demo.local", Password: string(userHash), Role: "customer", CreatedAt: now},
+		{ID: primitive.NewObjectID(), UserCode: "CUST002", Name: "Alice Sharma", Email: "alice@demo.local", Password: string(userHash), Role: "customer", CreatedAt: now},
+		{ID: primitive.NewObjectID(), UserCode: "ADM001", Name: "Operations Admin", Email: "admin@demo.local", Password: string(adminHash), Role: "admin", CreatedAt: now},
+		{ID: primitive.NewObjectID(), UserCode: "SUP001", Name: "Super Admin", Email: "superadmin@demo.local", Password: string(superHash), Role: "super_admin", CreatedAt: now},
 	}
 	for _, u := range users {
-		_, _ = db.Collection("users").UpdateOne(
+		if _, err := db.Collection("users").UpdateOne(
 			ctx,
 			bson.M{"email": u.Email},
 			bson.M{"$setOnInsert": u},
 			options.Update().SetUpsert(true),
-		)
+		); err != nil {
+			return err
+		}
 	}
 
 	items := []models.PrimaryItem{
@@ -112,12 +125,14 @@ func SeedAll(ctx context.Context, db *mongo.Database, reset bool) error {
 	}
 
 	for _, item := range items {
-		_, _ = db.Collection("items").UpdateOne(
+		if _, err := db.Collection("items").UpdateOne(
 			ctx,
 			bson.M{"slug": item.Slug},
 			bson.M{"$setOnInsert": item},
 			options.Update().SetUpsert(true),
-		)
+		); err != nil {
+			return err
+		}
 	}
 
 	var demoUser models.User
@@ -125,7 +140,10 @@ func SeedAll(ctx context.Context, db *mongo.Database, reset bool) error {
 	var aliceUser models.User
 	_ = db.Collection("users").FindOne(ctx, bson.M{"email": "alice@demo.local"}).Decode(&aliceUser)
 
-	cur, _ := db.Collection("items").Find(ctx, bson.M{}, options.Find().SetLimit(8))
+	cur, err := db.Collection("items").Find(ctx, bson.M{}, options.Find().SetLimit(8))
+	if err != nil {
+		return err
+	}
 	var seededItems []models.PrimaryItem
 	if cur != nil {
 		_ = cur.All(ctx, &seededItems)
@@ -148,6 +166,7 @@ func SeedAll(ctx context.Context, db *mongo.Database, reset bool) error {
 			score = 3
 		}
 		rec := models.SecondaryRecord{
+			ID:            primitive.NewObjectID(),
 			ReferenceCode: ref,
 			UserID:        u.ID,
 			UserEmail:     u.Email,
@@ -167,17 +186,22 @@ func SeedAll(ctx context.Context, db *mongo.Database, reset bool) error {
 			CreatedAt:     now.Add(-time.Duration(i+1) * time.Hour),
 			UpdatedAt:     now,
 		}
-		_, _ = db.Collection("records").UpdateOne(
+		if _, err := db.Collection("records").UpdateOne(
 			ctx,
 			bson.M{"referenceCode": ref},
 			bson.M{"$setOnInsert": rec},
 			options.Update().SetUpsert(true),
-		)
+		); err != nil {
+			return err
+		}
 	}
 
-	auditCount, _ := db.Collection("audit_logs").CountDocuments(ctx, bson.M{})
+	auditCount, err := db.Collection("audit_logs").CountDocuments(ctx, bson.M{})
+	if err != nil {
+		return err
+	}
 	if auditCount == 0 {
-		var logs []interface{}
+		logs := make([]interface{}, 0, 26)
 		for i := 1; i <= 26; i++ {
 			logs = append(logs, models.AuditLog{
 				ID:         primitive.NewObjectID(),
@@ -189,7 +213,9 @@ func SeedAll(ctx context.Context, db *mongo.Database, reset bool) error {
 				CreatedAt:  now.Add(-time.Duration(i) * time.Minute),
 			})
 		}
-		_, _ = db.Collection("audit_logs").InsertMany(ctx, logs)
+		if _, err := db.Collection("audit_logs").InsertMany(ctx, logs); err != nil {
+			return err
+		}
 	}
 
 	log.Printf("[Seed] Ready: %d items, 4 accounts, %d audit logs", len(items), 26)

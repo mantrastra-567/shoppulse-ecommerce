@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -18,30 +20,62 @@ const (
 	UserNameKey  contextKey = "userName"
 )
 
+func writeAuthError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": false,
+		"error":   msg,
+	})
+}
+
 func AuthRequired(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
 		if !strings.HasPrefix(auth, "Bearer ") {
-			http.Error(w, `{"success":false,"error":"Authentication required"}`, http.StatusUnauthorized)
+			writeAuthError(w, http.StatusUnauthorized, "Authentication required")
 			return
 		}
-		tokenStr := strings.TrimPrefix(auth, "Bearer ")
-		token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
-			return []byte(config.AppConfig.JWTSecret), nil
-		})
-		if err != nil || !token.Valid {
-			http.Error(w, `{"success":false,"error":"Invalid or expired session token"}`, http.StatusUnauthorized)
+		tokenStr := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
+		if tokenStr == "" {
+			writeAuthError(w, http.StatusUnauthorized, "Authentication required")
 			return
 		}
+
+		token, err := jwt.Parse(
+			tokenStr,
+			func(t *jwt.Token) (interface{}, error) {
+				if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+					return nil, errors.New("unexpected signing method")
+				}
+				return []byte(config.AppConfig.JWTSecret), nil
+			},
+			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		)
+		if err != nil || token == nil || !token.Valid {
+			writeAuthError(w, http.StatusUnauthorized, "Invalid or expired session token")
+			return
+		}
+
 		claims, ok := token.Claims.(jwt.MapClaims)
 		if !ok {
-			http.Error(w, `{"success":false,"error":"Invalid token claims"}`, http.StatusUnauthorized)
+			writeAuthError(w, http.StatusUnauthorized, "Invalid token claims")
 			return
 		}
-		ctx := context.WithValue(r.Context(), UserIDKey, claims["id"])
-		ctx = context.WithValue(ctx, UserRoleKey, claims["role"])
-		ctx = context.WithValue(ctx, UserEmailKey, claims["email"])
-		ctx = context.WithValue(ctx, UserNameKey, claims["name"])
+
+		userID, _ := claims["id"].(string)
+		userRole, _ := claims["role"].(string)
+		userEmail, _ := claims["email"].(string)
+		userName, _ := claims["name"].(string)
+		if userID == "" {
+			writeAuthError(w, http.StatusUnauthorized, "Invalid token claims")
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), UserIDKey, userID)
+		ctx = context.WithValue(ctx, UserRoleKey, userRole)
+		ctx = context.WithValue(ctx, UserEmailKey, userEmail)
+		ctx = context.WithValue(ctx, UserNameKey, userName)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -50,7 +84,7 @@ func AdminOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		role, _ := r.Context().Value(UserRoleKey).(string)
 		if role != "admin" && role != "super_admin" {
-			http.Error(w, `{"success":false,"error":"Administrator access required"}`, http.StatusForbidden)
+			writeAuthError(w, http.StatusForbidden, "Administrator access required")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -61,7 +95,7 @@ func SuperAdminOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		role, _ := r.Context().Value(UserRoleKey).(string)
 		if role != "super_admin" {
-			http.Error(w, `{"success":false,"error":"Super Admin access required"}`, http.StatusForbidden)
+			writeAuthError(w, http.StatusForbidden, "Super Admin access required")
 			return
 		}
 		next.ServeHTTP(w, r)

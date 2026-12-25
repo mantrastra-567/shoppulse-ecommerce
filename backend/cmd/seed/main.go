@@ -17,13 +17,14 @@ func main() {
 
 	config.Load()
 	if err := config.ConnectDB(); err != nil {
-		log.Fatal(err)
+		log.Fatalf("[SETUP ERROR] %v", err)
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	if err := seed.SeedAll(ctx, config.MongoDB, *reset); err != nil {
-		log.Fatal(err)
+		log.Fatalf("[SEED ERROR] %v", err)
 	}
-	fmt.Println("Seed completed (reset =", *reset, ")")
+	fmt.Printf("Seed completed (reset = %t)\n", *reset)
 }

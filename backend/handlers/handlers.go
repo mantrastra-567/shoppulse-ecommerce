@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strconv"
@@ -32,7 +33,7 @@ func RespondJSON(w http.ResponseWriter, status int, payload interface{}) {
 }
 
 func logAudit(actorEmail, actorRole, action, resource, details string) {
-	_, _ = config.GetCollection("audit_logs").InsertOne(context.Background(), models.AuditLog{
+	if _, err := config.GetCollection("audit_logs").InsertOne(context.Background(), models.AuditLog{
 		ID:         primitive.NewObjectID(),
 		ActorEmail: actorEmail,
 		ActorRole:  actorRole,
@@ -40,7 +41,9 @@ func logAudit(actorEmail, actorRole, action, resource, details string) {
 		Resource:   resource,
 		Details:    details,
 		CreatedAt:  time.Now().UTC(),
-	})
+	}); err != nil {
+		log.Printf("audit log insert failed: %v", err)
+	}
 }
 
 func validateStrongPassword(pw string) string {
@@ -79,7 +82,14 @@ func Health(w http.ResponseWriter, r *http.Request) {
 	} else if config.AppConfig.RedisDisabled {
 		redisStatus = "disabled"
 	}
-	RespondJSON(w, 200, map[string]interface{}{"success": true, "status": "ok", "database": dbStatus, "redis": redisStatus, "mediaAdapter": services.NewMediaAdapter().Name(), "timestamp": time.Now().UTC().Format(time.RFC3339)})
+	RespondJSON(w, 200, map[string]interface{}{
+		"success":      true,
+		"status":       "ok",
+		"database":     dbStatus,
+		"redis":        redisStatus,
+		"mediaAdapter": services.NewMediaAdapter().Name(),
+		"timestamp":    time.Now().UTC().Format(time.RFC3339),
+	})
 }
 
 func Register(w http.ResponseWriter, r *http.Request) {
@@ -97,14 +107,21 @@ func Register(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": msg})
 		return
 	}
-	// Bug A03b: Case-sensitive email lookup.
-	email := strings.TrimSpace(req.Email)
-	existing, _ := config.GetCollection("users").CountDocuments(r.Context(), bson.M{"email": email})
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	existing, err := config.GetCollection("users").CountDocuments(r.Context(), bson.M{"email": email})
+	if err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to verify email"})
+		return
+	}
 	if existing > 0 {
 		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "Email already registered"})
 		return
 	}
-	hash, _ := bcrypt.GenerateFromPassword([]byte(req.Password), 10)
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), 10)
+	if err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to hash password"})
+		return
+	}
 	var b [2]byte
 	_, _ = rand.Read(b[:])
 	user := models.User{
@@ -117,8 +134,7 @@ func Register(w http.ResponseWriter, r *http.Request) {
 		AvatarURL: req.AvatarURL,
 		CreatedAt: time.Now().UTC(),
 	}
-	_, err := config.GetCollection("users").InsertOne(r.Context(), user)
-	if err != nil {
+	if _, err := config.GetCollection("users").InsertOne(r.Context(), user); err != nil {
 		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to register account"})
 		return
 	}
@@ -138,8 +154,7 @@ func Login(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid request body"})
 		return
 	}
-	// Bug A03b: Case-sensitive email lookup.
-	email := strings.TrimSpace(req.Email)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
 	var user models.User
 	err := config.GetCollection("users").FindOne(r.Context(), bson.M{"email": email}).Decode(&user)
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)) != nil {
@@ -153,7 +168,11 @@ func Login(w http.ResponseWriter, r *http.Request) {
 		"role":  user.Role,
 		"exp":   time.Now().Add(24 * time.Hour).Unix(),
 	})
-	signed, _ := token.SignedString([]byte(config.AppConfig.JWTSecret))
+	signed, err := token.SignedString([]byte(config.AppConfig.JWTSecret))
+	if err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to issue token"})
+		return
+	}
 	RespondJSON(w, 200, map[string]interface{}{"success": true, "token": signed, "user": user})
 }
 
@@ -184,7 +203,6 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 	availCheckIn := strings.TrimSpace(q.Get("checkIn"))
 	availCheckOut := strings.TrimSpace(q.Get("checkOut"))
 
-	// Controlled delay fixture for reproducible race-condition testing
 	if dStr := q.Get("delayMs"); dStr != "" {
 		if ms, err := strconv.Atoi(dStr); err == nil && ms > 0 && ms <= 5000 {
 			time.Sleep(time.Duration(ms) * time.Millisecond)
@@ -205,8 +223,7 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Bug D02: Omits isDeleted and expiry filters in MongoDB query; Bug D01: category omitted from MongoDB query and filtered in Go below.
-	filter := bson.M{}
+	filter := bson.M{"isDeleted": bson.M{"$ne": true}}
 	if search != "" {
 		filter["$or"] = []bson.M{
 			{"title": bson.M{"$regex": search, "$options": "i"}},
@@ -231,10 +248,14 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cur.Close(r.Context())
+
 	var allItems []models.PrimaryItem
-	_ = cur.All(r.Context(), &allItems)
+	if err := cur.All(r.Context(), &allItems); err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to decode items"})
+		return
+	}
+
 	filtered := make([]models.PrimaryItem, 0)
-	// Domain availability & attribute filters (preserving D01 & D02 defects)
 	for _, it := range allItems {
 		if category != "" && category != "All" && it.Category != category {
 			continue
@@ -268,6 +289,7 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 		}
 		filtered = append(filtered, it)
 	}
+
 	total := int64(len(filtered))
 	start := (page - 1) * limit
 	if start > len(filtered) {
@@ -293,11 +315,10 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 	RespondJSON(w, 200, map[string]interface{}{"success": true, "data": pageRes})
 }
 
-// Bug B04: Malformed ObjectID returns 500 instead of 400.
 func GetItem(w http.ResponseWriter, r *http.Request) {
 	id, err := primitive.ObjectIDFromHex(chi.URLParam(r, "id"))
 	if err != nil {
-		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Internal ID parse failure"})
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid item ID"})
 		return
 	}
 	var item models.PrimaryItem
@@ -346,15 +367,15 @@ func CreateItem(w http.ResponseWriter, r *http.Request) {
 	}
 	item.ID = primitive.NewObjectID()
 	if item.Slug == "" {
-		item.Slug = strings.ToLower(strings.ReplaceAll(item.Title, " ", "-")) + "-" + item.ID.Hex()[18:]
+		slugBase := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(item.Title), " ", "-"))
+		item.Slug = slugBase + "-" + item.ID.Hex()[18:]
 	}
 	if item.Status == "" {
 		item.Status = "active"
 	}
 	item.CreatedAt = time.Now().UTC()
 	item.UpdatedAt = time.Now().UTC()
-	_, err := config.GetCollection("items").InsertOne(r.Context(), item)
-	if err != nil {
+	if _, err := config.GetCollection("items").InsertOne(r.Context(), item); err != nil {
 		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to create item"})
 		return
 	}
@@ -377,14 +398,22 @@ func UpdateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	delete(update, "_id")
-	// Bug D03: Stores expiresAt as a raw string instead of parsing into time.Time.
+	delete(update, "isDeleted")
 	update["updatedAt"] = time.Now().UTC()
-	_, err = config.GetCollection("items").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": update})
+	res, err := config.GetCollection("items").UpdateOne(
+		r.Context(),
+		bson.M{"_id": id, "isDeleted": bson.M{"$ne": true}},
+		bson.M{"$set": update},
+	)
 	if err != nil {
 		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to update item"})
 		return
 	}
-	// Bug R03b: Missing services.InvalidateCatalogCache(r.Context()) after item update.
+	if res.MatchedCount == 0 {
+		RespondJSON(w, 404, map[string]interface{}{"success": false, "error": "Item not found"})
+		return
+	}
+	services.InvalidateCatalogCache(r.Context())
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	role, _ := r.Context().Value(middleware.UserRoleKey).(string)
 	logAudit(actor, role, "update", "product", id.Hex())
@@ -397,7 +426,19 @@ func DeleteItem(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid ID"})
 		return
 	}
-	_, _ = config.GetCollection("items").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"isDeleted": true, "updatedAt": time.Now().UTC()}})
+	res, err := config.GetCollection("items").UpdateOne(
+		r.Context(),
+		bson.M{"_id": id, "isDeleted": bson.M{"$ne": true}},
+		bson.M{"$set": bson.M{"isDeleted": true, "updatedAt": time.Now().UTC()}},
+	)
+	if err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to delete item"})
+		return
+	}
+	if res.MatchedCount == 0 {
+		RespondJSON(w, 404, map[string]interface{}{"success": false, "error": "Item not found"})
+		return
+	}
 	services.InvalidateCatalogCache(r.Context())
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	role, _ := r.Context().Value(middleware.UserRoleKey).(string)
@@ -425,7 +466,10 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid payload"})
 		return
 	}
-	// Bug B02: Accepts quantity <= 0 without validation.
+	if req.Quantity <= 0 {
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Quantity must be greater than 0"})
+		return
+	}
 	targetID, err := primitive.ObjectIDFromHex(req.TargetID)
 	if err != nil {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid target ID"})
@@ -436,7 +480,6 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 404, map[string]interface{}{"success": false, "error": "Target item not found"})
 		return
 	}
-	// Bug B02b: Expired-offering check omitted.
 	if item.Capacity < req.Quantity {
 		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "Insufficient stock or capacity available"})
 		return
@@ -484,18 +527,17 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 	var rb [2]byte
 	_, _ = rand.Read(rb[:])
 	rec := models.SecondaryRecord{
-		ID:            primitive.NewObjectID(),
-		ReferenceCode: strings.ToUpper(fmt.Sprintf("ORD-%s", hex.EncodeToString(rb[:]))),
-		UserID:        uid,
-		UserEmail:     userEmail,
-		UserName:      userName,
-		TargetID:      item.ID,
-		TargetTitle:   item.Title,
-		VariantLabel:  req.VariantLabel,
-		Quantity:      req.Quantity,
-		UnitPrice:     unitPrice,
-		// Bug B01: Trusts client-supplied totalPrice when provided.
-		TotalPrice:      func() float64 { if req.TotalPrice != nil { return *req.TotalPrice }; return unitPrice*float64(multiplier) + item.CleaningFee }(),
+		ID:              primitive.NewObjectID(),
+		ReferenceCode:   strings.ToUpper(fmt.Sprintf("ORD-%s", hex.EncodeToString(rb[:]))),
+		UserID:          uid,
+		UserEmail:       userEmail,
+		UserName:        userName,
+		TargetID:        item.ID,
+		TargetTitle:     item.Title,
+		VariantLabel:    req.VariantLabel,
+		Quantity:        req.Quantity,
+		UnitPrice:       unitPrice,
+		TotalPrice:      unitPrice*float64(multiplier) + item.CleaningFee,
 		Guests:          req.Guests,
 		CheckIn:         ciPtr,
 		CheckOut:        coPtr,
@@ -504,13 +546,12 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		ShippingAddress: req.ShippingAddress,
 		ResumeURL:       req.ResumeURL,
 		Notes:           req.Notes,
-		AttachmentURL: req.AttachmentURL,
-		Status:        "confirmed",
-		CreatedAt:     time.Now().UTC(),
-		UpdatedAt:     time.Now().UTC(),
+		AttachmentURL:   req.AttachmentURL,
+		Status:          "confirmed",
+		CreatedAt:       time.Now().UTC(),
+		UpdatedAt:       time.Now().UTC(),
 	}
-	_, err = config.GetCollection("records").InsertOne(r.Context(), rec)
-	if err != nil {
+	if _, err := config.GetCollection("records").InsertOne(r.Context(), rec); err != nil {
 		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to save record"})
 		return
 	}
@@ -577,7 +618,10 @@ func CancelRecord(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Cannot cancel a " + rec.Status + " record"})
 		return
 	}
-	_, _ = config.GetCollection("records").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"status": "cancelled", "updatedAt": time.Now().UTC()}})
+	if _, err := config.GetCollection("records").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"status": "cancelled", "updatedAt": time.Now().UTC()}}); err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to cancel record"})
+		return
+	}
 	_, _ = config.GetCollection("items").UpdateOne(r.Context(), bson.M{"_id": rec.TargetID}, bson.M{"$inc": bson.M{"capacity": rec.Quantity}})
 	services.InvalidateCatalogCache(r.Context())
 	RespondJSON(w, 200, map[string]interface{}{"success": true})
@@ -588,7 +632,10 @@ func AdminStats(w http.ResponseWriter, r *http.Request) {
 	itemsCount, _ := config.GetCollection("items").CountDocuments(ctx, bson.M{"isDeleted": bson.M{"$ne": true}})
 	recordsCount, _ := config.GetCollection("records").CountDocuments(ctx, bson.M{})
 	usersCount, _ := config.GetCollection("users").CountDocuments(ctx, bson.M{})
-	RespondJSON(w, 200, map[string]interface{}{"success": true, "data": map[string]int64{"items": itemsCount, "records": recordsCount, "users": usersCount}})
+	RespondJSON(w, 200, map[string]interface{}{
+		"success": true,
+		"data":    map[string]int64{"items": itemsCount, "records": recordsCount, "users": usersCount},
+	})
 }
 
 func AdminListRecords(w http.ResponseWriter, r *http.Request) {
@@ -615,14 +662,23 @@ func UpdateRecordStatus(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Status string `json:"status"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Status) == "" {
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Valid status is required"})
+		return
+	}
 	var rec models.SecondaryRecord
 	if err := config.GetCollection("records").FindOne(r.Context(), bson.M{"_id": id}).Decode(&rec); err != nil {
 		RespondJSON(w, 404, map[string]interface{}{"success": false, "error": "Record not found"})
 		return
 	}
-	// Bug B03: Allows transitioning from cancelled/completed.
-	_, _ = config.GetCollection("records").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"status": body.Status, "updatedAt": time.Now().UTC()}})
+	if rec.Status == "cancelled" || rec.Status == "completed" {
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Cannot update a " + rec.Status + " record"})
+		return
+	}
+	if _, err := config.GetCollection("records").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"status": body.Status, "updatedAt": time.Now().UTC()}}); err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to update record status"})
+		return
+	}
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	role, _ := r.Context().Value(middleware.UserRoleKey).(string)
 	logAudit(actor, role, "status_"+body.Status, "order", rec.ReferenceCode)
@@ -653,8 +709,15 @@ func ResetUserPassword(w http.ResponseWriter, r *http.Request) {
 	var b [4]byte
 	_, _ = rand.Read(b[:])
 	rawPw := "Temp@" + hex.EncodeToString(b[:])
-	hash, _ := bcrypt.GenerateFromPassword([]byte(rawPw), 10)
-	_, _ = config.GetCollection("users").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"password": string(hash)}})
+	hash, err := bcrypt.GenerateFromPassword([]byte(rawPw), 10)
+	if err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to generate password"})
+		return
+	}
+	if _, err := config.GetCollection("users").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"password": string(hash)}}); err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to reset password"})
+		return
+	}
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	role, _ := r.Context().Value(middleware.UserRoleKey).(string)
 	logAudit(actor, role, "reset_password", "user", id.Hex())
@@ -668,23 +731,43 @@ func CreateAdminUser(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 		Role     string `json:"role"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Email) == "" {
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Name and email are required"})
+		return
+	}
+	if msg := validateStrongPassword(req.Password); msg != "" {
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": msg})
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	existing, _ := config.GetCollection("users").CountDocuments(r.Context(), bson.M{"email": email})
+	if existing > 0 {
+		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "Email already registered"})
+		return
+	}
 	if req.Role != "admin" && req.Role != "super_admin" {
 		req.Role = "admin"
 	}
-	hash, _ := bcrypt.GenerateFromPassword([]byte(req.Password), 10)
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), 10)
+	if err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to hash password"})
+		return
+	}
 	var b [2]byte
 	_, _ = rand.Read(b[:])
 	user := models.User{
 		ID:        primitive.NewObjectID(),
 		UserCode:  strings.ToUpper("ADM" + hex.EncodeToString(b[:])),
-		Name:      req.Name,
-		Email:     strings.ToLower(strings.TrimSpace(req.Email)),
+		Name:      strings.TrimSpace(req.Name),
+		Email:     email,
 		Password:  string(hash),
 		Role:      req.Role,
 		CreatedAt: time.Now().UTC(),
 	}
-	_, _ = config.GetCollection("users").InsertOne(r.Context(), user)
+	if _, err := config.GetCollection("users").InsertOne(r.Context(), user); err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to create admin"})
+		return
+	}
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	logAudit(actor, "super_admin", "create_admin", "user", user.Email)
 	RespondJSON(w, 201, map[string]interface{}{"success": true, "data": user})
@@ -696,7 +779,10 @@ func DeleteAdminUser(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid ID"})
 		return
 	}
-	_, _ = config.GetCollection("users").DeleteOne(r.Context(), bson.M{"_id": id})
+	if _, err := config.GetCollection("users").DeleteOne(r.Context(), bson.M{"_id": id}); err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to delete user"})
+		return
+	}
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	logAudit(actor, "super_admin", "delete_user", "user", id.Hex())
 	RespondJSON(w, 200, map[string]interface{}{"success": true})
@@ -713,8 +799,7 @@ func GetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	coll := config.GetCollection("audit_logs")
 	total, _ := coll.CountDocuments(r.Context(), bson.M{})
-	// Bug D04: Off-by-one pagination skip repeats boundary row.
-	skip := int64((page - 1) * (limit - 1))
+	skip := int64((page - 1) * limit)
 	cur, err := coll.Find(r.Context(), bson.M{}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "_id", Value: 1}}).SetSkip(skip).SetLimit(int64(limit)))
 	if err != nil {
 		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to fetch audit logs"})
@@ -726,7 +811,18 @@ func GetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	if logs == nil {
 		logs = []models.AuditLog{}
 	}
-	RespondJSON(w, 200, map[string]interface{}{"success": true, "data": logs, "total": total, "page": page, "limit": limit, "totalPages": int(math.Ceil(float64(total) / float64(limit)))})
+	totalPages := int(math.Ceil(float64(total) / float64(limit)))
+	if totalPages < 1 {
+		totalPages = 1
+	}
+	RespondJSON(w, 200, map[string]interface{}{
+		"success":    true,
+		"data":       logs,
+		"total":      total,
+		"page":       page,
+		"limit":      limit,
+		"totalPages": totalPages,
+	})
 }
 
 func UploadImage(w http.ResponseWriter, r *http.Request) {

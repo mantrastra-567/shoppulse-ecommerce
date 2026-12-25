@@ -54,6 +54,9 @@ type ConfigError struct {
 func (e *ConfigError) Error() string { return e.Message }
 
 func ValidateImageUpload(file multipart.File, header *multipart.FileHeader) (string, error) {
+	if file == nil || header == nil {
+		return "", &ValidationError{Message: "Invalid upload payload"}
+	}
 	if header.Size > 10<<20 {
 		return "", &ValidationError{Message: "Image exceeds 10MB limit"}
 	}
@@ -82,7 +85,10 @@ func (a *LocalMediaAdapter) Upload(_ context.Context, file multipart.File, heade
 	if err != nil {
 		return nil, err
 	}
-	_ = os.MkdirAll(a.UploadDir, 0755)
+	if err := os.MkdirAll(a.UploadDir, 0755); err != nil {
+		return nil, err
+	}
+	_, _ = file.Seek(0, io.SeekStart)
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	filename := fmt.Sprintf("%d-%s%s", time.Now().UnixMilli(), hex.EncodeToString(b[:]), ext)
@@ -126,9 +132,9 @@ func (a *CloudinaryMediaAdapter) Upload(ctx context.Context, file multipart.File
 	}
 	params := uploader.UploadParams{Folder: folder}
 	if opts.Width > 0 && opts.Height > 0 {
-		// Bug C02b: Swapped width/height transform dimensions.
-		params.Transformation = fmt.Sprintf("w_%d,h_%d,c_fill,q_auto", opts.Height, opts.Width)
+		params.Transformation = fmt.Sprintf("w_%d,h_%d,c_fill,q_auto", opts.Width, opts.Height)
 	}
+	_, _ = file.Seek(0, io.SeekStart)
 	res, err := cld.Upload.Upload(ctx, file, params)
 	if err != nil {
 		return nil, err

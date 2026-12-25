@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -21,7 +24,9 @@ func main() {
 	if err := config.ConnectDB(); err != nil {
 		log.Fatalf("[SETUP ERROR] %v", err)
 	}
-	_ = config.ConnectRedis()
+	if err := config.ConnectRedis(); err != nil {
+		log.Printf("[Redis] Warning: %v", err)
+	}
 
 	seedCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	if err := seed.EnsureSeeded(seedCtx, config.MongoDB); err != nil {
@@ -29,7 +34,9 @@ func main() {
 	}
 	cancel()
 
-	_ = os.MkdirAll("uploads", 0755)
+	if err := os.MkdirAll("uploads", 0755); err != nil {
+		log.Printf("[Uploads] Warning: %v", err)
+	}
 
 	r := chi.NewRouter()
 	r.Use(chimw.Logger)
@@ -74,6 +81,34 @@ func main() {
 		r.With(middleware.SuperAdminOnly).Delete("/api/admin/admins/{id}", handlers.DeleteAdminUser)
 	})
 
-	log.Printf("ShopPulse API listening on http://localhost:%s", cfg.Port)
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, r))
+	port := cfg.Port
+	if port == "" {
+		port = "5101"
+	}
+
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	stopCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("ShopPulse API listening on http://localhost:%s", port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("Server failed: %v", err)
+		}
+	}()
+
+	<-stopCtx.Done()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Graceful shutdown error: %v", err)
+	}
 }
