@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Calendar, CheckCircle, Loader2, MapPin, ShoppingCart, Star } from "lucide-react";
 import api, { resolveMediaUrl, uploadImage } from "../api";
@@ -24,6 +24,7 @@ export default function DetailPage({ user, cart, setCart }) {
   const [notes, setNotes] = useState("");
   const [attachFile, setAttachFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [successMsg, setSuccessMsg] = useState("");
 
   useEffect(() => {
@@ -56,6 +57,8 @@ export default function DetailPage({ user, cart, setCart }) {
       navigate("/login");
       return;
     }
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError("");
     setSuccessMsg("");
@@ -91,6 +94,7 @@ export default function DetailPage({ user, cart, setCart }) {
     } catch (err) {
       setError(err.response?.data?.error || "Action failed");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -223,10 +227,11 @@ export default function DetailPage({ user, cart, setCart }) {
               <button type="button" onClick={handleAddToCart} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-sm border border-zinc-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-800">
                 <ShoppingCart className="h-4 w-4" /> Add to Cart
               </button>
-              {/* Bug F04: Submit button is not disabled while submitting, allowing duplicate submissions on double-click. */}
               <button
                 type="submit"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-sm px-4 py-2.5 text-sm font-semibold text-white"
+                disabled={submitting}
+                aria-busy={submitting}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-sm px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 style={{ backgroundColor: "#e11d48" }}
               >
                 {submitting ? "Processing..." : "Confirm Order"}
