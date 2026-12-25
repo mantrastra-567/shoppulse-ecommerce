@@ -23,8 +23,10 @@ func buildCatalogKey(category, search, sort string, page, limit int, includeExpi
 	return fmt.Sprintf("shoppulse-ecommerce:catalog:cat=%s:q=%s:sort=%s:p=%d", category, search, sort, page)
 }
 
-// Bug R02: Missing config.IsRedisAvailable() guard panics when Redis is disabled/unreachable.
 func GetCachedCatalog(ctx context.Context, category, search, sort string, page, limit int, includeExpired bool) (*CatalogPage, bool) {
+	if !config.IsRedisAvailable() {
+		return nil, false
+	}
 	key := buildCatalogKey(category, search, sort, page, limit, includeExpired)
 	raw, err := config.RedisClient.Get(ctx, key).Bytes()
 	if err != nil {
