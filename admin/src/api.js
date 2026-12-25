@@ -15,9 +15,8 @@ api.interceptors.request.use((config) => {
 
 export const uploadImage = async (file) => {
   const formData = new FormData();
-  // Bug C01: Wrong multipart field name ('file') + short 3000ms timeout.
-  formData.append("file", file);
-  const res = await api.post("/upload", formData, { timeout: 3000 });
+  formData.append("image", file);
+  const res = await api.post("/upload", formData, { timeout: 30000 });
   return res.data.url;
 };
 
