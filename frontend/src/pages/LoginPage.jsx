@@ -50,7 +50,7 @@ export default function LoginPage({ onLogin }) {
             </div>
           </div>
           {/* Bug A02: Keeps Sign In disabled after an error until page reload. */}
-          <button type="submit" disabled={loading || Boolean(error)} className="w-full rounded-sm py-2.5 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: "#e11d48" }}>
+          <button type="submit" disabled={loading} className="w-full rounded-sm py-2.5 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: "#e11d48" }}>
             {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
