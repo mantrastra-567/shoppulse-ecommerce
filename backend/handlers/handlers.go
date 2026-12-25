@@ -494,8 +494,8 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		VariantLabel:  req.VariantLabel,
 		Quantity:      req.Quantity,
 		UnitPrice:     unitPrice,
-		// Bug B01: Trusts client-supplied totalPrice when provided.
-		TotalPrice:      func() float64 { if req.TotalPrice != nil { return *req.TotalPrice }; return unitPrice*float64(multiplier) + item.CleaningFee }(),
+		// Always compute totalPrice server-side; ignore client-supplied override.
+		TotalPrice:      unitPrice*float64(multiplier) + item.CleaningFee,
 		Guests:          req.Guests,
 		CheckIn:         ciPtr,
 		CheckOut:        coPtr,
