@@ -18,9 +18,8 @@ type CatalogPage struct {
 	TotalPages int                  `json:"totalPages"`
 }
 
-// Bug R01: Ignores limit and includeExpired in cache key.
 func buildCatalogKey(category, search, sort string, page, limit int, includeExpired bool) string {
-	return fmt.Sprintf("shoppulse-ecommerce:catalog:cat=%s:q=%s:sort=%s:p=%d", category, search, sort, page)
+	return fmt.Sprintf("shoppulse-ecommerce:catalog:cat=%s:q=%s:sort=%s:p=%d:l=%d:exp=%t", category, search, sort, page, limit, includeExpired)
 }
 
 // Bug R02: Missing config.IsRedisAvailable() guard panics when Redis is disabled/unreachable.
