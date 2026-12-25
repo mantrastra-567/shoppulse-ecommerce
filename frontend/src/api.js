@@ -31,10 +31,9 @@ export const resolveMediaUrl = (url) => {
   return `${MEDIA_ORIGIN}${url.startsWith("/") ? "" : "/"}${url}`;
 };
 
-// Bug C01 & C02: Wrong multipart field name ('file') + short 3000ms timeout.
 export const uploadImage = async (file) => {
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("image", file);
   const res = await api.post("/upload", formData, { timeout: 3000 });
   return res.data.url;
 };
