@@ -425,7 +425,10 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid payload"})
 		return
 	}
-	// Bug B02: Accepts quantity <= 0 without validation.
+	if req.Quantity <= 0 {
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Quantity must be at least 1"})
+		return
+	}
 	targetID, err := primitive.ObjectIDFromHex(req.TargetID)
 	if err != nil {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid target ID"})
@@ -436,7 +439,10 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 404, map[string]interface{}{"success": false, "error": "Target item not found"})
 		return
 	}
-	// Bug B02b: Expired-offering check omitted.
+	if item.Status == "expired" || (item.ExpiresAt != nil && !item.ExpiresAt.After(time.Now().UTC())) {
+		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "This item has expired and is no longer available"})
+		return
+	}
 	if item.Capacity < req.Quantity {
 		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "Insufficient stock or capacity available"})
 		return
