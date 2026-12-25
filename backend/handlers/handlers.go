@@ -411,7 +411,6 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		VariantLabel    string   `json:"variantLabel"`
 		Quantity        int      `json:"quantity"`
 		Guests          int      `json:"guests"`
-		TotalPrice      *float64 `json:"totalPrice"`
 		CheckIn         string   `json:"checkIn"`
 		CheckOut        string   `json:"checkOut"`
 		SlotTime        string   `json:"slotTime"`
@@ -493,9 +492,8 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		TargetTitle:   item.Title,
 		VariantLabel:  req.VariantLabel,
 		Quantity:      req.Quantity,
-		UnitPrice:     unitPrice,
-		// Bug B01: Trusts client-supplied totalPrice when provided.
-		TotalPrice:      func() float64 { if req.TotalPrice != nil { return *req.TotalPrice }; return unitPrice*float64(multiplier) + item.CleaningFee }(),
+		UnitPrice:       unitPrice,
+		TotalPrice:      unitPrice*float64(multiplier) + item.CleaningFee,
 		Guests:          req.Guests,
 		CheckIn:         ciPtr,
 		CheckOut:        coPtr,
