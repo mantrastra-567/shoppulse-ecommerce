@@ -61,8 +61,7 @@ export default function UsersPage({ currentAdmin }) {
 
       {msg && <div className="rounded-sm border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">{msg}</div>}
 
-      {/* Bug A01: Non-super-admin sees Super Admin Add Admin control. */}
-      {(
+      {isSuperAdmin && (
         <form onSubmit={handleCreateAdmin} className="flex flex-wrap gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 p-4">
           <input type="email" placeholder="New admin email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required className="rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-white" />
           <button type="submit" className="rounded-sm px-4 py-1.5 text-sm font-medium text-white" style={{ backgroundColor: "#e11d48" }}>Add Admin</button>
@@ -81,7 +80,9 @@ export default function UsersPage({ currentAdmin }) {
                 <td className="py-2.5"><span className="rounded-sm bg-zinc-800 px-2 py-0.5 text-xs">{u.role}</span></td>
                 <td className="py-2.5 text-right space-x-2">
                   <button type="button" onClick={() => openReset(u)} className="rounded-sm border border-amber-500/40 px-2.5 py-1 text-xs text-amber-300">Reset Password</button>
-                  <button type="button" onClick={() => handleDelete(u._id)} className="rounded-sm border border-red-500/40 px-2.5 py-1 text-xs text-red-300">Delete</button>
+                  {isSuperAdmin && (
+                    <button type="button" onClick={() => handleDelete(u._id)} className="rounded-sm border border-red-500/40 px-2.5 py-1 text-xs text-red-300">Delete</button>
+                  )}
                 </td>
               </tr>
             ))}
