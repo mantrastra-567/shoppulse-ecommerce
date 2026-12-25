@@ -377,7 +377,23 @@ func UpdateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	delete(update, "_id")
-	// Bug D03: Stores expiresAt as a raw string instead of parsing into time.Time.
+	if rawExp, ok := update["expiresAt"]; ok {
+		if rawExp == nil || rawExp == "" {
+			delete(update, "expiresAt")
+		} else if s, isStr := rawExp.(string); isStr {
+			s = strings.TrimSpace(s)
+			var parsed time.Time
+			var parseErr error
+			if parsed, parseErr = time.Parse(time.RFC3339, s); parseErr != nil {
+				parsed, parseErr = time.Parse("2006-01-02", s)
+			}
+			if parseErr != nil {
+				RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid expiresAt date format (expected YYYY-MM-DD or RFC3339)"})
+				return
+			}
+			update["expiresAt"] = parsed.UTC()
+		}
+	}
 	update["updatedAt"] = time.Now().UTC()
 	_, err = config.GetCollection("items").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": update})
 	if err != nil {
