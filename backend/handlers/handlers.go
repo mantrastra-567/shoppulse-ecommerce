@@ -621,8 +621,23 @@ func UpdateRecordStatus(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 404, map[string]interface{}{"success": false, "error": "Record not found"})
 		return
 	}
-	// Bug B03: Allows transitioning from cancelled/completed.
-	_, _ = config.GetCollection("records").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"status": body.Status, "updatedAt": time.Now().UTC()}})
+	if rec.Status == "cancelled" || rec.Status == "completed" {
+		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "Cannot transition a " + rec.Status + " order"})
+		return
+	}
+	res, err := config.GetCollection("records").UpdateOne(
+		r.Context(),
+		bson.M{"_id": id, "status": bson.M{"$nin": []string{"cancelled", "completed"}}},
+		bson.M{"$set": bson.M{"status": body.Status, "updatedAt": time.Now().UTC()}},
+	)
+	if err != nil {
+		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to update order status"})
+		return
+	}
+	if res.MatchedCount == 0 {
+		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "Order status can no longer be changed"})
+		return
+	}
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	role, _ := r.Context().Value(middleware.UserRoleKey).(string)
 	logAudit(actor, role, "status_"+body.Status, "order", rec.ReferenceCode)

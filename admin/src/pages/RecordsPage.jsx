@@ -39,7 +39,7 @@ export default function RecordsPage() {
                 </td>
                 <td className="py-2.5"><span className="rounded-sm bg-zinc-800 px-2 py-0.5 text-xs capitalize">{r.status}</span></td>
                 <td className="py-2.5 text-right space-x-2">
-                  <button type="button" onClick={() => updateStatus(r._id, "shipped")} className="rounded-sm bg-emerald-600 px-2.5 py-1 text-xs text-white disabled:opacity-40">Mark Shipped</button>
+                  <button type="button" disabled={r.status === "cancelled" || r.status === "completed"} onClick={() => updateStatus(r._id, "shipped")} className="rounded-sm bg-emerald-600 px-2.5 py-1 text-xs text-white disabled:opacity-40">Mark Shipped</button>
                   <button type="button" disabled={r.status === "cancelled" || r.status === "completed"} onClick={() => updateStatus(r._id, "cancelled")} className="rounded-sm bg-red-600 px-2.5 py-1 text-xs text-white disabled:opacity-40">Cancel</button>
                 </td>
               </tr>
