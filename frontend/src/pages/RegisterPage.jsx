@@ -16,17 +16,17 @@ export default function RegisterPage() {
     setError("");
     setSubmitting(true);
     try {
-      // Bug C02: Optional avatar upload failure blocks registration and wipes entered name/email.
       let avatarUrl = "";
       if (avatarFile) {
-        avatarUrl = await uploadImage(avatarFile);
+        try {
+          avatarUrl = await uploadImage(avatarFile);
+        } catch {
+          avatarUrl = "";
+        }
       }
       await api.post("/auth/register", { name, email, password, avatarUrl });
       navigate("/login");
     } catch (err) {
-      setName("");
-      setEmail("");
-      setAvatarFile(null);
       setError(err.response?.data?.error || "Registration failed");
     } finally {
       setSubmitting(false);
