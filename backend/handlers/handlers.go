@@ -205,8 +205,11 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Bug D02: Omits isDeleted and expiry filters in MongoDB query; Bug D01: category omitted from MongoDB query and filtered in Go below.
+	// Bug D02: Omits isDeleted and expiry filters in MongoDB query.
 	filter := bson.M{}
+	if category != "" && category != "All" {
+		filter["category"] = category
+	}
 	if search != "" {
 		filter["$or"] = []bson.M{
 			{"title": bson.M{"$regex": search, "$options": "i"}},
@@ -234,11 +237,8 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 	var allItems []models.PrimaryItem
 	_ = cur.All(r.Context(), &allItems)
 	filtered := make([]models.PrimaryItem, 0)
-	// Domain availability & attribute filters (preserving D01 & D02 defects)
+	// Domain availability & attribute filters (preserving D02 defect)
 	for _, it := range allItems {
-		if category != "" && category != "All" && it.Category != category {
-			continue
-		}
 		if !includeExpired && it.Status == "expired" {
 			continue
 		}
