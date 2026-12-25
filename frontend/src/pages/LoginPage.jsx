@@ -40,17 +40,16 @@ export default function LoginPage({ onLogin }) {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs text-zinc-400 mb-1">Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
+            <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); if (error) setError(""); }} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
           </div>
           <div>
             <label className="block text-xs text-zinc-400 mb-1">Password</label>
             <div className="relative">
-              <input type={showPw ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 pr-10 text-sm text-white" />
+              <input type={showPw ? "text" : "password"} value={password} onChange={(e) => { setPassword(e.target.value); if (error) setError(""); }} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 pr-10 text-sm text-white" />
               {/* Bug F05: Missing password visibility toggle button. */}
             </div>
           </div>
-          {/* Bug A02: Keeps Sign In disabled after an error until page reload. */}
-          <button type="submit" disabled={loading || Boolean(error)} className="w-full rounded-sm py-2.5 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: "#e11d48" }}>
+          <button type="submit" disabled={loading} className="w-full rounded-sm py-2.5 text-sm font-semibold text-white disabled:opacity-50" style={{ backgroundColor: "#e11d48" }}>
             {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
