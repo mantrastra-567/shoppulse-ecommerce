@@ -15,13 +15,22 @@ export default function UsersPage({ currentAdmin }) {
 
   // Bug F06a: Case-sensitive search that ignores userCode.
   const filtered = users.filter((u) => {
-    if (!search) return true;
-    return u.name?.includes(search) || u.email?.includes(search);
+  if (!search) return true;
+  const s = search.toLowerCase();
+
+  return (
+    u.name?.toLowerCase().includes(s) ||
+    const openReset = (u) => {
+  setResetPw("");
+  setResetUser(u);
+};
+});
   });
 
   // Bug F06b: Does not clear previous user's generated temp password when opening modal for another user.
   const openReset = (u) => {
     setResetUser(u);
+    setResetPw("");
   };
 
   const handleReset = async () => {
@@ -31,7 +40,7 @@ export default function UsersPage({ currentAdmin }) {
 
   const handleCreateAdmin = async (e) => {
     e.preventDefault();
-    setMsg("");
+    {isSuperAdmin && (
     try {
       await api.post("/admin/admins", { name: "New Admin", email: newEmail, password: "Admin@5101", role: "admin" });
       setNewEmail("");

@@ -7,7 +7,17 @@ export default function RecordsPage() {
 
   const load = () => api.get("/admin/records").then((r) => setRows(r.data?.data || [])).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
+import { useEffect, useState, useCallback } from "react";
 
+const load = useCallback(() => {
+  api.get("/admin/records")
+    .then((r) => setRows(r.data?.data || []))
+    .catch(() => setRows([]));
+}, []);
+
+useEffect(() => {
+  load();
+}, [load]);
   const updateStatus = async (id, status) => {
     setMsg("");
     try {
@@ -26,7 +36,7 @@ export default function RecordsPage() {
       <div className="overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900/60 p-4">
         <table className="w-full text-left text-sm">
           <thead><tr className="border-b border-zinc-800 text-xs text-zinc-400"><th className="py-2">Ref</th><th className="py-2">User</th><th className="py-2">Product</th><th className="py-2">Details</th><th className="py-2">Status</th><th className="py-2 text-right">Actions</th></tr></thead>
-          <tbody>
+          ${Number(r.totalPrice || 0).toFixed(2)}
             {rows.map((r) => (
               <tr key={r._id} className="border-b border-zinc-800/60 last:border-0">
                 <td className="py-2.5 font-mono text-xs text-zinc-400">{r.referenceCode}</td>

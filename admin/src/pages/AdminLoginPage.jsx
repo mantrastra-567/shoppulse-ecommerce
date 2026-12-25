@@ -32,8 +32,8 @@ export default function AdminLoginPage({ onLogin }) {
         <p className="text-xs text-zinc-400">Admin: admin@demo.local / DemoAdmin@123 · Super Admin: superadmin@demo.local / SuperAdmin@123</p>
         {error && <div className="rounded-sm border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">{error}</div>}
         <form onSubmit={handleSubmit} className="space-y-3">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
+          <input type="email" value={email} onchange={(e) => setEmail(e.target.value)} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
+          <input type="password" value={password} onchange={(e) => setPassword(e.target.value)} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
           <button type="submit" className="w-full rounded-sm py-2.5 text-sm font-semibold text-white" style={{ backgroundColor: "#e11d48" }}>Sign In</button>
         </form>
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api, { uploadImage } from "../api";
 
 export default function CatalogPage() {
@@ -14,17 +14,16 @@ export default function CatalogPage() {
   const [editing, setEditing] = useState(null);
   const [msg, setMsg] = useState("");
 
-  const load = async () => {
+ const load = useCallback(async () => {
     const [sRes, iRes] = await Promise.all([
       api.get("/admin/stats"),
       api.get("/products?limit=60&includeExpired=true"),
     ]);
     setStats(sRes.data?.data || { items: 0, records: 0, users: 0 });
     setItems(iRes.data?.data?.items || []);
-  };
+ }, []);
 
-  useEffect(() => { load().catch(() => {}); }, []);
-
+  useEffect(() => { load().catch(() => {}); }, [load]);
   const handleCreate = async (e) => {
     e.preventDefault();
     setMsg("");
@@ -45,7 +44,7 @@ export default function CatalogPage() {
       setFile(null);
       setMsg("Created successfully");
       load();
-    } catch (err) {
+    await load();
       setMsg(err.response?.data?.error || "Create failed");
     }
   };
