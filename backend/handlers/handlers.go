@@ -206,7 +206,7 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Bug D02: Omits isDeleted and expiry filters in MongoDB query; Bug D01: category omitted from MongoDB query and filtered in Go below.
-	filter := bson.M{}
+	filter := bson.M{"isDeleted": bson.M{"$ne": true}}
 	if search != "" {
 		filter["$or"] = []bson.M{
 			{"title": bson.M{"$regex": search, "$options": "i"}},
