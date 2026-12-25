@@ -13,11 +13,22 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401 && !err.config?.url?.includes("/auth/login")) {
+      localStorage.removeItem("adminToken");
+      localStorage.removeItem("adminUser");
+      window.dispatchEvent(new Event("admin:logout"));
+    }
+    return Promise.reject(err);
+  }
+);
+
 export const uploadImage = async (file) => {
   const formData = new FormData();
-  // Bug C01: Wrong multipart field name ('file') + short 3000ms timeout.
-  formData.append("file", file);
-  const res = await api.post("/upload", formData, { timeout: 3000 });
+  formData.append("image", file);
+  const res = await api.post("/upload", formData, { timeout: 30000 });
   return res.data.url;
 };
 

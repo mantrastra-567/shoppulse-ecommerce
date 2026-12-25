@@ -41,6 +41,13 @@ func Load() *Config {
 	_ = godotenv.Load()
 	port := getEnv("PORT", "5101")
 	redisPort, _ := strconv.Atoi(getEnv("REDIS_PORT", "6379"))
+	rawOrigins := strings.Split(getEnv("CORS_ORIGINS", "http://localhost:3101,http://localhost:4101"), ",")
+	corsOrigins := make([]string, 0, len(rawOrigins))
+	for _, o := range rawOrigins {
+		if trimmed := strings.TrimSpace(o); trimmed != "" {
+			corsOrigins = append(corsOrigins, trimmed)
+		}
+	}
 	AppConfig = &Config{
 		Port:             port,
 		PublicBaseURL:    getEnv("PUBLIC_BASE_URL", "http://localhost:"+port),
@@ -51,7 +58,7 @@ func Load() *Config {
 		RedisPort:        redisPort,
 		RedisPassword:    os.Getenv("REDIS_PASSWORD"),
 		RedisDisabled:    getEnv("REDIS_DISABLED", "false") == "true",
-		CORSOrigins:      strings.Split(getEnv("CORS_ORIGINS", "http://localhost:3101,http://localhost:4101"), ","),
+		CORSOrigins:      corsOrigins,
 		MediaProvider:    strings.ToLower(getEnv("MEDIA_PROVIDER", "local")),
 		CloudinaryName:   os.Getenv("CLOUDINARY_CLOUD_NAME"),
 		CloudinaryKey:    os.Getenv("CLOUDINARY_API_KEY"),

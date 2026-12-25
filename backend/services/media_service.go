@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -41,6 +42,11 @@ var allowedMimeTypes = map[string]string{
 	"image/svg+xml": ".svg",
 }
 
+var (
+	svgEventHandlerRe = regexp.MustCompile(`(?i)\bon[a-z]+\s*=`)
+	svgDangerousRe    = regexp.MustCompile(`(?i)(<\s*(script|foreignobject|iframe|object|embed)\b|<!\s*entity\b|javascript\s*:|data\s*:\s*text/html|expression\s*\()`)
+)
+
 type ValidationError struct {
 	Message string
 }
@@ -53,18 +59,57 @@ type ConfigError struct {
 
 func (e *ConfigError) Error() string { return e.Message }
 
+func isSafeSVG(file multipart.File) bool {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return false
+	}
+	data, err := io.ReadAll(io.LimitReader(file, (1<<20)+1))
+	if err != nil || len(data) == 0 || len(data) > 1<<20 {
+		return false
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return false
+	}
+	content := string(data)
+	lower := strings.ToLower(content)
+	if !strings.Contains(lower, "<svg") {
+		return false
+	}
+	if svgDangerousRe.MatchString(content) || svgEventHandlerRe.MatchString(content) {
+		return false
+	}
+	return true
+}
+
 func ValidateImageUpload(file multipart.File, header *multipart.FileHeader) (string, error) {
+	if header.Size <= 0 {
+		return "", &ValidationError{Message: "Uploaded file is empty"}
+	}
 	if header.Size > 10<<20 {
 		return "", &ValidationError{Message: "Image exceeds 10MB limit"}
 	}
 	buf := make([]byte, 512)
-	n, _ := file.Read(buf)
-	_, _ = file.Seek(0, io.SeekStart)
+	n, err := file.Read(buf)
+	if err != nil && err != io.EOF {
+		return "", &ValidationError{Message: "Failed to read uploaded file"}
+	}
+	if n == 0 {
+		return "", &ValidationError{Message: "Uploaded file is empty"}
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", &ValidationError{Message: "Failed to process uploaded file"}
+	}
 	detected := http.DetectContentType(buf[:n])
 	if ext, ok := allowedMimeTypes[detected]; ok {
+		if ext == ".svg" && !isSafeSVG(file) {
+			return "", &ValidationError{Message: "SVG contains unsafe active content and was rejected"}
+		}
 		return ext, nil
 	}
-	if strings.HasSuffix(strings.ToLower(header.Filename), ".svg") && strings.Contains(string(buf[:n]), "<svg") {
+	if strings.HasSuffix(strings.ToLower(header.Filename), ".svg") && strings.Contains(strings.ToLower(string(buf[:n])), "<svg") {
+		if !isSafeSVG(file) {
+			return "", &ValidationError{Message: "SVG contains unsafe active content and was rejected"}
+		}
 		return ".svg", nil
 	}
 	return "", &ValidationError{Message: "Unsupported file type; allowed: JPEG, PNG, WebP, SVG"}
@@ -82,9 +127,13 @@ func (a *LocalMediaAdapter) Upload(_ context.Context, file multipart.File, heade
 	if err != nil {
 		return nil, err
 	}
-	_ = os.MkdirAll(a.UploadDir, 0755)
+	if err := os.MkdirAll(a.UploadDir, 0755); err != nil {
+		return nil, err
+	}
 	var b [8]byte
-	_, _ = rand.Read(b[:])
+	if _, err := rand.Read(b[:]); err != nil {
+		return nil, err
+	}
 	filename := fmt.Sprintf("%d-%s%s", time.Now().UnixMilli(), hex.EncodeToString(b[:]), ext)
 	destPath := filepath.Join(a.UploadDir, filename)
 	dst, err := os.Create(destPath)
@@ -126,8 +175,7 @@ func (a *CloudinaryMediaAdapter) Upload(ctx context.Context, file multipart.File
 	}
 	params := uploader.UploadParams{Folder: folder}
 	if opts.Width > 0 && opts.Height > 0 {
-		// Bug C02b: Swapped width/height transform dimensions.
-		params.Transformation = fmt.Sprintf("w_%d,h_%d,c_fill,q_auto", opts.Height, opts.Width)
+		params.Transformation = fmt.Sprintf("w_%d,h_%d,c_fill,q_auto", opts.Width, opts.Height)
 	}
 	res, err := cld.Upload.Upload(ctx, file, params)
 	if err != nil {

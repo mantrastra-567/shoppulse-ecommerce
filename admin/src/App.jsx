@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import AdminLoginPage from "./pages/AdminLoginPage";
 import CatalogPage from "./pages/CatalogPage";
@@ -11,6 +11,15 @@ function AdminShell() {
     try { return JSON.parse(localStorage.getItem("adminUser") || "null"); } catch { return null; }
   });
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleLogoutEvent = () => {
+      setAdmin(null);
+      navigate("/login");
+    };
+    window.addEventListener("admin:logout", handleLogoutEvent);
+    return () => window.removeEventListener("admin:logout", handleLogoutEvent);
+  }, [navigate]);
 
   const onLogin = (u, token) => {
     localStorage.setItem("adminToken", token);
@@ -44,10 +53,11 @@ function AdminShell() {
       </header>
       <Routes>
         <Route path="/login" element={<AdminLoginPage onLogin={onLogin} />} />
-        <Route path="/" element={admin ? <CatalogPage /> : <Navigate to="/login" />} />
-        <Route path="/records" element={admin ? <RecordsPage /> : <Navigate to="/login" />} />
-        <Route path="/users" element={admin ? <UsersPage currentAdmin={admin} /> : <Navigate to="/login" />} />
-        <Route path="/audit" element={admin ? <AuditLogsPage /> : <Navigate to="/login" />} />
+        <Route path="/" element={admin ? <CatalogPage /> : <Navigate to="/login" replace />} />
+        <Route path="/records" element={admin ? <RecordsPage /> : <Navigate to="/login" replace />} />
+        <Route path="/users" element={admin ? <UsersPage currentAdmin={admin} /> : <Navigate to="/login" replace />} />
+        <Route path="/audit" element={admin ? <AuditLogsPage /> : <Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to={admin ? "/" : "/login"} replace />} />
       </Routes>
     </div>
   );

@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,6 +17,28 @@ import (
 	"github.com/mantrastra-567/shoppulse-ecommerce/middleware"
 	"github.com/mantrastra-567/shoppulse-ecommerce/seed"
 )
+
+func safeFileServer(prefix, dir string, sandbox bool) http.Handler {
+	fs := http.StripPrefix(prefix, http.FileServer(http.Dir(dir)))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rel := strings.TrimPrefix(r.URL.Path, prefix)
+		if rel == "" || strings.HasSuffix(rel, "/") || strings.Contains(rel, "..") {
+			http.NotFound(w, r)
+			return
+		}
+		target := filepath.Join(dir, filepath.Clean(rel))
+		info, err := os.Stat(target)
+		if err != nil || info.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if sandbox {
+			w.Header().Set("Content-Security-Policy", "sandbox")
+		}
+		fs.ServeHTTP(w, r)
+	})
+}
 
 func main() {
 	cfg := config.Load()
@@ -41,8 +65,8 @@ func main() {
 		AllowCredentials: true,
 	}))
 
-	r.Handle("/samples/*", http.StripPrefix("/samples/", http.FileServer(http.Dir("assets/samples"))))
-	r.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
+	r.Handle("/samples/*", safeFileServer("/samples/", "assets/samples", false))
+	r.Handle("/uploads/*", safeFileServer("/uploads/", "uploads", true))
 
 	r.Get("/api/health", handlers.Health)
 	r.Post("/api/auth/register", handlers.Register)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/mantrastra-567/shoppulse-ecommerce/config"
@@ -18,14 +19,42 @@ type CatalogPage struct {
 	TotalPages int                  `json:"totalPages"`
 }
 
-// Bug R01: Ignores limit and includeExpired in cache key.
-func buildCatalogKey(category, search, sort string, page, limit int, includeExpired bool) string {
-	return fmt.Sprintf("shoppulse-ecommerce:catalog:cat=%s:q=%s:sort=%s:p=%d", category, search, sort, page)
+type CatalogCacheQuery struct {
+	Category       string
+	Search         string
+	Sort           string
+	Page           int
+	Limit          int
+	IncludeExpired bool
+	MinGuests      int
+	Experience     string
+	Location       string
+	CheckIn        string
+	CheckOut       string
 }
 
-// Bug R02: Missing config.IsRedisAvailable() guard panics when Redis is disabled/unreachable.
-func GetCachedCatalog(ctx context.Context, category, search, sort string, page, limit int, includeExpired bool) (*CatalogPage, bool) {
-	key := buildCatalogKey(category, search, sort, page, limit, includeExpired)
+func buildCatalogKey(q CatalogCacheQuery) string {
+	return fmt.Sprintf(
+		"shoppulse-ecommerce:catalog:cat=%s:q=%s:sort=%s:p=%d:l=%d:exp=%t:mg=%d:xp=%s:loc=%s:ci=%s:co=%s",
+		url.QueryEscape(q.Category),
+		url.QueryEscape(q.Search),
+		url.QueryEscape(q.Sort),
+		q.Page,
+		q.Limit,
+		q.IncludeExpired,
+		q.MinGuests,
+		url.QueryEscape(q.Experience),
+		url.QueryEscape(q.Location),
+		url.QueryEscape(q.CheckIn),
+		url.QueryEscape(q.CheckOut),
+	)
+}
+
+func GetCachedCatalog(ctx context.Context, q CatalogCacheQuery) (*CatalogPage, bool) {
+	if !config.IsRedisAvailable() {
+		return nil, false
+	}
+	key := buildCatalogKey(q)
 	raw, err := config.RedisClient.Get(ctx, key).Bytes()
 	if err != nil {
 		return nil, false
@@ -37,11 +66,11 @@ func GetCachedCatalog(ctx context.Context, category, search, sort string, page, 
 	return &out, true
 }
 
-func SetCachedCatalog(ctx context.Context, category, search, sort string, page, limit int, includeExpired bool, data *CatalogPage) {
+func SetCachedCatalog(ctx context.Context, q CatalogCacheQuery, data *CatalogPage) {
 	if !config.IsRedisAvailable() || data == nil {
 		return
 	}
-	key := buildCatalogKey(category, search, sort, page, limit, includeExpired)
+	key := buildCatalogKey(q)
 	if b, err := json.Marshal(data); err == nil {
 		_ = config.RedisClient.Set(ctx, key, b, 45*time.Second).Err()
 	}
@@ -58,20 +87,20 @@ func InvalidateCatalogCache(ctx context.Context) {
 }
 
 func RecordTrending(ctx context.Context, id string, delta float64) {
-	if !config.IsRedisAvailable() {
+	if !config.IsRedisAvailable() || id == "" || delta <= 0 {
 		return
 	}
 	key := "shoppulse-ecommerce:trending"
 	pipe := config.RedisClient.Pipeline()
 	pipe.ZIncrBy(ctx, key, delta, id)
-	// Bug R03: Trims top-ranked items (100..-1) instead of bottom items (0..-101).
-	pipe.ZRemRangeByRank(ctx, key, 100, -1)
+	// Keep the top 100 highest-scoring items by trimming the lowest ranks.
+	pipe.ZRemRangeByRank(ctx, key, 0, -101)
 	pipe.Expire(ctx, key, 2*time.Hour)
 	_, _ = pipe.Exec(ctx)
 }
 
 func GetTrendingIDs(ctx context.Context, limit int64) []string {
-	if !config.IsRedisAvailable() {
+	if !config.IsRedisAvailable() || limit <= 0 {
 		return nil
 	}
 	ids, err := config.RedisClient.ZRevRange(ctx, "shoppulse-ecommerce:trending", 0, limit-1).Result()

@@ -8,25 +8,36 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [avatarFile, setAvatarFile] = useState(null);
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError("");
+    setWarning("");
     setSubmitting(true);
     try {
-      // Bug C02: Optional avatar upload failure blocks registration and wipes entered name/email.
       let avatarUrl = "";
+      let uploadWarning = "";
       if (avatarFile) {
-        avatarUrl = await uploadImage(avatarFile);
+        try {
+          avatarUrl = await uploadImage(avatarFile);
+        } catch (uploadErr) {
+          // Optional avatar upload failure must not block account creation or wipe entered fields.
+          uploadWarning = uploadErr.response?.data?.error || "Avatar upload failed; account created without an avatar.";
+          setWarning(uploadWarning);
+        }
       }
-      await api.post("/auth/register", { name, email, password, avatarUrl });
-      navigate("/login");
+      await api.post("/auth/register", {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        avatarUrl,
+      });
+      navigate("/login", uploadWarning ? { state: { notice: uploadWarning } } : undefined);
     } catch (err) {
-      setName("");
-      setEmail("");
-      setAvatarFile(null);
       setError(err.response?.data?.error || "Registration failed");
     } finally {
       setSubmitting(false);
@@ -37,7 +48,8 @@ export default function RegisterPage() {
     <div className="mx-auto max-w-md px-4 py-14">
       <div className="rounded-md border border-zinc-800 bg-zinc-900/60 p-6 space-y-5">
         <h1 className="text-2xl font-bold text-white">Create Account</h1>
-        {error && <div className="rounded-sm border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">{error}</div>}
+        {error && <div role="alert" className="rounded-sm border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">{error}</div>}
+        {warning && <div role="status" className="rounded-sm border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">{warning}</div>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <input placeholder="Full Name" value={name} onChange={(e) => setName(e.target.value)} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
           <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required className="w-full rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white" />
