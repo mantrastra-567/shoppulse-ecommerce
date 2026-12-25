@@ -139,9 +139,9 @@ export default function HomePage() {
             {items.map((item) => (
               <Link key={item._id} to={`/items/${item._id}`} className="group flex flex-col overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/60 hover:border-zinc-600 transition">
                 <div className="relative h-44 w-full overflow-hidden bg-zinc-900">
-                  {/* Bug F01: Missing fallback image when item.imageUrl is empty. */}
                   <img
-                    src={resolveMediaUrl(item.imageUrl)}
+                    src={resolveMediaUrl(item.imageUrl) || FALLBACK_SVG}
+                    onError={(e) => { e.currentTarget.src = FALLBACK_SVG; }}
                     alt={item.title}
                     className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
                   />
