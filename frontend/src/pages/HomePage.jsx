@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, RefreshCw, Search, Sparkles, Star } from "lucide-react";
 import api, { resolveMediaUrl } from "../api";
@@ -18,8 +18,17 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Bug F02: No AbortController check + controlled 1200ms delay on slow category causes stale response overwrite.
+  const abortRef = useRef(null);
+  const requestIdRef = useRef(0);
+
   const fetchCatalog = async () => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const requestId = ++requestIdRef.current;
+
     setLoading(true);
     setError("");
     try {
@@ -27,21 +36,31 @@ export default function HomePage() {
       if (category !== "All") params.category = category;
       if (category === "Accessories") params.delayMs = 1200;
       if (search.trim()) params.search = search.trim();
-      const res = await api.get("/products", { params });
+      const res = await api.get("/products", { params, signal: controller.signal });
+      if (controller.signal.aborted || requestId !== requestIdRef.current) return;
       const data = res.data?.data || {};
       setItems(data.items || []);
       setTotal(data.total || 0);
       setTotalPages(data.totalPages || 1);
     } catch (err) {
-      if (err.name === "CanceledError" || err.code === "ERR_CANCELED") return;
+      if (controller.signal.aborted || requestId !== requestIdRef.current || err.name === "CanceledError" || err.code === "ERR_CANCELED") {
+        return;
+      }
       setError(err.response?.data?.error || "Could not load products. Ensure the backend API is running.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     fetchCatalog();
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+      }
+    };
   }, [category, sort, page]);
 
   useEffect(() => {
