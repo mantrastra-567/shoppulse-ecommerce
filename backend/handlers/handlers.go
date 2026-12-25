@@ -621,7 +621,10 @@ func UpdateRecordStatus(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 404, map[string]interface{}{"success": false, "error": "Record not found"})
 		return
 	}
-	// Bug B03: Allows transitioning from cancelled/completed.
+	if rec.Status == "cancelled" || rec.Status == "completed" {
+		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "Cannot change status of a cancelled or completed order"})
+		return
+	}
 	_, _ = config.GetCollection("records").UpdateOne(r.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"status": body.Status, "updatedAt": time.Now().UTC()}})
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	role, _ := r.Context().Value(middleware.UserRoleKey).(string)
