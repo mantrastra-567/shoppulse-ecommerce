@@ -713,8 +713,7 @@ func GetAuditLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	coll := config.GetCollection("audit_logs")
 	total, _ := coll.CountDocuments(r.Context(), bson.M{})
-	// Bug D04: Off-by-one pagination skip repeats boundary row.
-	skip := int64((page - 1) * (limit - 1))
+	skip := int64((page - 1) * limit)
 	cur, err := coll.Find(r.Context(), bson.M{}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "_id", Value: 1}}).SetSkip(skip).SetLimit(int64(limit)))
 	if err != nil {
 		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to fetch audit logs"})
