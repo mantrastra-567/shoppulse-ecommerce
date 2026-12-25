@@ -223,10 +223,10 @@ export default function DetailPage({ user, cart, setCart }) {
               <button type="button" onClick={handleAddToCart} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-sm border border-zinc-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-800">
                 <ShoppingCart className="h-4 w-4" /> Add to Cart
               </button>
-              {/* Bug F04: Submit button is not disabled while submitting, allowing duplicate submissions on double-click. */}
               <button
                 type="submit"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-sm px-4 py-2.5 text-sm font-semibold text-white"
+                disabled={submitting}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-sm px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
                 style={{ backgroundColor: "#e11d48" }}
               >
                 {submitting ? "Processing..." : "Confirm Order"}
