@@ -18,8 +18,13 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Bug F02: No AbortController check + controlled 1200ms delay on slow category causes stale response overwrite.
-  const fetchCatalog = async () => {
+  const abortRef = { current: null };
+
+  const fetchCatalog = async (externalSignal) => {
+    if (!externalSignal && abortRef.current) abortRef.current.abort();
+    const controller = externalSignal ? null : new AbortController();
+    if (controller) abortRef.current = controller;
+    const signal = externalSignal || controller.signal;
     setLoading(true);
     setError("");
     try {
@@ -27,21 +32,24 @@ export default function HomePage() {
       if (category !== "All") params.category = category;
       if (category === "Accessories") params.delayMs = 1200;
       if (search.trim()) params.search = search.trim();
-      const res = await api.get("/products", { params });
+      const res = await api.get("/products", { params, signal });
+      if (signal.aborted) return;
       const data = res.data?.data || {};
       setItems(data.items || []);
       setTotal(data.total || 0);
       setTotalPages(data.totalPages || 1);
     } catch (err) {
-      if (err.name === "CanceledError" || err.code === "ERR_CANCELED") return;
+      if (err.name === "CanceledError" || err.code === "ERR_CANCELED" || signal.aborted) return;
       setError(err.response?.data?.error || "Could not load products. Ensure the backend API is running.");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchCatalog();
+    const controller = new AbortController();
+    fetchCatalog(controller.signal);
+    return () => controller.abort();
   }, [category, sort, page]);
 
   useEffect(() => {
