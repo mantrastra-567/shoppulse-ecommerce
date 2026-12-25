@@ -293,11 +293,10 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 	RespondJSON(w, 200, map[string]interface{}{"success": true, "data": pageRes})
 }
 
-// Bug B04: Malformed ObjectID returns 500 instead of 400.
 func GetItem(w http.ResponseWriter, r *http.Request) {
 	id, err := primitive.ObjectIDFromHex(chi.URLParam(r, "id"))
 	if err != nil {
-		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Internal ID parse failure"})
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid item ID"})
 		return
 	}
 	var item models.PrimaryItem
