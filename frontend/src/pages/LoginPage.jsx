@@ -21,9 +21,12 @@ export default function LoginPage({ onLogin }) {
       const res = await api.post(url, { email, password });
       onLogin(res.data.user, res.data.token);
       navigate("/dashboard");
-    } catch {
-      // Bug A03: Treats 503 outage the same as 401 invalid credentials.
-      setError("Invalid email or password");
+    } catch (err) {
+      if (!err.response || err.response.status === 503 || err.response.status >= 500) {
+        setError(err.response?.data?.error || "Authentication service temporarily unavailable. Please retry.");
+      } else {
+        setError(err.response?.data?.error || "Invalid email or password");
+      }
     } finally {
       setLoading(false);
     }
