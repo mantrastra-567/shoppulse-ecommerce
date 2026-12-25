@@ -157,8 +157,7 @@ export default function HomePage() {
                     <p className="mt-1 text-xs text-zinc-400 line-clamp-2">{item.description}</p>
                   </div>
                   <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3 text-sm">
-                    {/* Bug F03: Zero-price truthiness hides $0.00 / Free badge. */}
-                    <span className="font-bold text-white">{item.price ? `$${Number(item.price).toFixed(2)}` : ""}</span>
+                    <span className="font-bold text-white">{item.price == null ? "" : Number(item.price) === 0 ? "Free" : `$${Number(item.price).toFixed(2)}`}</span>
                     <span className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: "#e11d48" }}>
                       View Details <ArrowRight className="h-3.5 w-3.5" />
                     </span>
