@@ -18,7 +18,15 @@ export default function AuditLogsPage() {
       <h1 className="text-xl font-bold text-white">Audit Logs</h1>
       <div className="overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900/60 p-4">
         <table className="w-full text-left text-sm">
-          <thead><tr className="border-b border-zinc-800 text-xs text-zinc-400"><th className="py-2">Actor</th><th className="py-2">Role</th><th className="py-2">Action</th><th className="py-2">Resource</th><th className="py-2">Details</th></tr></thead>
+          <thead>
+  <tr className="border-b border-zinc-800 text-xs text-zinc-400">
+    <th className="py-2">Actor</th>
+    <th className="py-2">Role</th>
+    <th className="py-2">Action</th>
+    <th className="py-2">Resource</th>
+    <th className="py-2">Details</th>
+  </tr>
+</thead>
           <tbody>
             {logs.map((l) => (
               <tr key={l._id} className="border-b border-zinc-800/60 last:border-0 text-xs">
@@ -27,7 +35,14 @@ export default function AuditLogsPage() {
                 <td className="py-2 font-mono text-zinc-300">{l.action}</td>
                 <td className="py-2 text-zinc-400">{l.resource}</td>
                 <td className="py-2 text-zinc-400">{l.details}</td>
-              </tr>
+              <button
+  type="button"
+  disabled={page <= 1}
+  onClick={() => setPage((p) => Math.max(1, p - 1))}
+  className="rounded-sm border border-zinc-800 px-3 py-1"
+>
+  Next
+</button>
             ))}
           </tbody>
         </table>
