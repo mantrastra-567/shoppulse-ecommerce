@@ -36,7 +36,7 @@ export default function AuditLogsPage() {
         <span>Page {page} of {totalPages}</span>
         <div className="flex gap-2">
           <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-sm border border-zinc-800 px-3 py-1 disabled:opacity-40">Previous</button>
-          <button type="button" onClick={() => setPage((p) => p + 1)} className="rounded-sm border border-zinc-800 px-3 py-1">Next</button>
+          <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="rounded-sm border border-zinc-800 px-3 py-1 disabled:opacity-40">Next</button>
         </div>
       </div>
     </div>
