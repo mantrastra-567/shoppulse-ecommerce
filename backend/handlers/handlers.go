@@ -384,7 +384,7 @@ func UpdateItem(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Failed to update item"})
 		return
 	}
-	// Bug R03b: Missing services.InvalidateCatalogCache(r.Context()) after item update.
+	services.InvalidateCatalogCache(r.Context())
 	actor, _ := r.Context().Value(middleware.UserEmailKey).(string)
 	role, _ := r.Context().Value(middleware.UserRoleKey).(string)
 	logAudit(actor, role, "update", "product", id.Hex())
