@@ -297,7 +297,7 @@ func ListItems(w http.ResponseWriter, r *http.Request) {
 func GetItem(w http.ResponseWriter, r *http.Request) {
 	id, err := primitive.ObjectIDFromHex(chi.URLParam(r, "id"))
 	if err != nil {
-		RespondJSON(w, 500, map[string]interface{}{"success": false, "error": "Internal ID parse failure"})
+		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid ID"})
 		return
 	}
 	var item models.PrimaryItem
