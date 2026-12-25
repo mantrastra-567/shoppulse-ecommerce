@@ -64,8 +64,7 @@ func RecordTrending(ctx context.Context, id string, delta float64) {
 	key := "shoppulse-ecommerce:trending"
 	pipe := config.RedisClient.Pipeline()
 	pipe.ZIncrBy(ctx, key, delta, id)
-	// Bug R03: Trims top-ranked items (100..-1) instead of bottom items (0..-101).
-	pipe.ZRemRangeByRank(ctx, key, 100, -1)
+	pipe.ZRemRangeByRank(ctx, key, 0, -101)
 	pipe.Expire(ctx, key, 2*time.Hour)
 	_, _ = pipe.Exec(ctx)
 }
