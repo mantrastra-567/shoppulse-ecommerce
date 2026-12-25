@@ -97,8 +97,7 @@ func Register(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": msg})
 		return
 	}
-	// Bug A03b: Case-sensitive email lookup.
-	email := strings.TrimSpace(req.Email)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
 	existing, _ := config.GetCollection("users").CountDocuments(r.Context(), bson.M{"email": email})
 	if existing > 0 {
 		RespondJSON(w, 409, map[string]interface{}{"success": false, "error": "Email already registered"})
@@ -138,8 +137,7 @@ func Login(w http.ResponseWriter, r *http.Request) {
 		RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid request body"})
 		return
 	}
-	// Bug A03b: Case-sensitive email lookup.
-	email := strings.TrimSpace(req.Email)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
 	var user models.User
 	err := config.GetCollection("users").FindOne(r.Context(), bson.M{"email": email}).Decode(&user)
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)) != nil {
